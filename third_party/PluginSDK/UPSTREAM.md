@@ -1,7 +1,7 @@
 # D2RLoader PluginSDK upstream pin
 
-This directory vendors the minimal build surface required by RuffnecKk Suite
-plugins from the official D2RLoader PluginSDK repository.
+This directory vendors the minimal build surface needed by this plugin from the
+official D2RLoader PluginSDK repository.
 
 - Repository: https://github.com/D2RLoader/PluginSDK
 - Tag: `v3`
@@ -17,7 +17,7 @@ The following files are copied byte-for-byte from that commit:
 - `cmake/D2RLPluginConfigResource.rc.in`
 - `LICENSE`
 
-The local `CMakeLists.txt` is a RuffnecKk integration adapter. It exposes the
+The local `CMakeLists.txt` is a small integration adapter. It exposes the
 same `D2RLPlugin::D2RLPlugin` interface target and the official
 `d2rlplugin_embed_config` helper without vendoring upstream examples or tests.
 
