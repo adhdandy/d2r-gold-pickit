@@ -200,15 +200,9 @@ auto CaptureWalkingPlayer(void* game, void* player, std::uint32_t& playerId) noe
 auto WalkingGoldScan(void* game, std::uint32_t playerId, std::uint32_t range) noexcept -> bool {
     std::lock_guard lock(RuntimeMutex);
     auto* player = FindPlayer(game, playerId);
-    if (!player) {
-        if (ShouldLogDiagnostic() && Context) {
-            char message[160]{};
-            std::snprintf(message, sizeof(message), "GoldPickit: player lookup failed; game=%p id=%u.", game, playerId);
-            Context->LogInfo(message);
-        }
-        return false;
-    }
+    if (!player) return false;
+    if (!IsWalkingPlayer(player)) return false;
     ScanGold(player, range, GetTickCount64());
-    return IsWalkingPlayer(player);
+    return true;
 }
 }

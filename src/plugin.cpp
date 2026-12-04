@@ -25,7 +25,7 @@ constexpr std::uint64_t ScanIntervalMs = 100;
 constexpr std::uintptr_t ClientGameGlobalRva = 0x2A9E020;
 constexpr D2RL::PluginInfo Info{
     .infoSize = D2RL::PluginInfoSize, .apiVersion = D2RL_PLUGIN_API_VERSION,
-    .id = "gold-pickit", .name = "D2R Gold Pickit", .version = "1.0.5",
+    .id = "gold-pickit", .name = "D2R Gold Pickit", .version = "1.0.6",
     .author = "adhdandy",
     .description = "Automatic gold pickup while walking.",
     .flags = D2RL::PluginFlags::Shared | D2RL::PluginFlags::NativeHooks,
@@ -89,7 +89,7 @@ void __cdecl OnSessionEvent(const D2RL::PluginContext*, const D2RL::Lifecycle::G
 auto Status(D2R::Game::Client*, const D2RL::ConsoleCommandContext* command, void*) noexcept -> D2RL::ConsoleCommandResult {
     if (!command || !command->plugin) return D2RL::ConsoleCommandResult::Failed;
     char message[384]{};
-    std::snprintf(message, sizeof(message), "D2R Gold Pickit 1.0.5: walking-range=%u; scans=%llu; null-game=%llu; queue-failures=%llu.",
+    std::snprintf(message, sizeof(message), "D2R Gold Pickit 1.0.6: walking-range=%u; scans=%llu; null-game=%llu; queue-failures=%llu.",
         WalkingRange, static_cast<unsigned long long>(Scans.load()),
         static_cast<unsigned long long>(NullGame.load()),
         static_cast<unsigned long long>(QueueFailures.load()));
@@ -141,7 +141,7 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(const D2RL::PluginContext* context) 
     Worker = std::thread(WorkerLoop);
     if (!context->RegisterConsoleCommand("gold-pickup", Status, "Show gold pickup counters."))
         context->LogWarn("GoldPickit: status command unavailable.");
-    context->LogInfo("D2R Gold Pickit 1.0.5 active; polling gold pickup.");
+    context->LogInfo("D2R Gold Pickit 1.0.6 active; polling gold pickup.");
     return true;
 }
 D2RL_PLUGIN_EXPORT void D2RLoaderUnloadPlugin() noexcept { ResetRuntime(); Base = nullptr; Context = nullptr; }
