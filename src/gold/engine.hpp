@@ -4,6 +4,7 @@
 #include <Windows.h>
 #include "../compatibility.hpp"
 #include <array>
+#include <algorithm>
 #include <atomic>
 #include <climits>
 #include <cstddef>
@@ -30,6 +31,7 @@ struct CooldownSlot { bool used{}; std::uint32_t player{}; std::uint64_t retryAt
 std::array<CooldownSlot, 32> Cooldowns{};
 std::mutex CooldownMutex;
 constexpr std::uint64_t RetryDelayMs = 1000;
+constexpr std::size_t MaxCandidates = 64;
 struct RuntimeMetrics {
     std::atomic<std::uint64_t> goldScans{}, goldAttempts{}, goldPicked{}, goldCooldownSkips{};
 } Metrics;
@@ -40,15 +42,19 @@ auto ShouldLogDiagnostic() noexcept -> bool {
     const auto n = DiagnosticMessages.fetch_add(1, std::memory_order_relaxed) + 1;
     return n <= 8 || n % 100 == 0;
 }
-auto BeginAttempt(std::uint32_t player, std::uint64_t now) noexcept -> bool {
+auto Ready(std::uint32_t player, std::uint64_t now) noexcept -> bool {
+    std::lock_guard lock(CooldownMutex);
+    for (auto& slot : Cooldowns)
+        if (slot.used && slot.player == player) return now >= slot.retryAt;
+    return true;
+}
+void Backoff(std::uint32_t player, std::uint64_t now) noexcept {
     std::lock_guard lock(CooldownMutex);
     CooldownSlot* selected{};
     for (auto& slot : Cooldowns) if (slot.used && slot.player == player) { selected = &slot; break; }
     if (!selected) for (auto& slot : Cooldowns) if (!slot.used) { selected = &slot; break; }
     if (!selected) selected = &Cooldowns[0];
-    if (selected->used && selected->player == player && now < selected->retryAt) return false;
     *selected = {true, player, now + RetryDelayMs};
-    return true;
 }
 void ResetCooldowns() noexcept {
     std::lock_guard lock(CooldownMutex);
@@ -59,11 +65,17 @@ void ScanGold(void* player, std::uint32_t range, std::uint64_t now) noexcept {
     __try {
         if (UnitType(player) != 0) return;
         const auto playerId = UnitId(player);
+        if (!Ready(playerId, now)) {
+            Metrics.goldCooldownSkips.fetch_add(1, std::memory_order_relaxed);
+            return;
+        }
         auto* room = GetUnitRoom(player);
         if (!room) return;
         void** buckets{}; std::uint32_t count{}; GetRoomNeighbours(room, &buckets, &count);
         if (!buckets || !count || count > 4096) return;
-        void* best{}; std::int32_t nearest = INT_MAX;
+        struct Candidate { std::int32_t distance; std::uint32_t id; };
+        std::array<Candidate, MaxCandidates> candidates{};
+        std::size_t candidateCount{};
         std::size_t visited{};
         std::uint32_t goldSeen{}, withinRange{}, blocked{};
         // Packed lowercase "gld " matches the native item-code representation.
@@ -76,27 +88,36 @@ void ScanGold(void* player, std::uint32_t range, std::uint64_t now) noexcept {
             if (distance < 0 || static_cast<std::uint32_t>(distance) > range) continue;
             ++withinRange;
             if (UnitCollision(player, unit, PickupCollisionMask) != 0) { ++blocked; continue; }
-            if (distance >= nearest) continue;
-            best = unit; nearest = distance;
-        }
-        bool picked{};
-        if (best) {
-            const auto id = UnitId(best);
-            if (id != UINT32_MAX) {
-                if (!BeginAttempt(playerId, now)) {
-                    Metrics.goldCooldownSkips.fetch_add(1, std::memory_order_relaxed);
-                    return;
-                }
-                Metrics.goldAttempts.fetch_add(1, std::memory_order_relaxed);
-                picked = Pickup(player, id, true, range, true, false);
-                if (picked) Metrics.goldPicked.fetch_add(1, std::memory_order_relaxed);
+            const auto id = UnitId(unit);
+            if (id == UINT32_MAX) continue;
+            if (candidateCount < candidates.size()) {
+                candidates[candidateCount++] = {distance, id};
+            } else {
+                std::size_t worst{};
+                for (std::size_t j = 1; j < candidateCount; ++j)
+                    if (candidates[j].distance > candidates[worst].distance) worst = j;
+                if (distance < candidates[worst].distance) candidates[worst] = {distance, id};
             }
         }
+        std::sort(candidates.begin(), candidates.begin() + candidateCount,
+            [](const Candidate& a, const Candidate& b) { return a.distance < b.distance; });
+        std::uint32_t pickedCount{};
+        for (std::size_t i = 0; i < candidateCount; ++i) {
+            if (!Ready(playerId, now)) break;
+            Metrics.goldAttempts.fetch_add(1, std::memory_order_relaxed);
+            if (!Pickup(player, candidates[i].id, true, range, true, false)) {
+                Backoff(playerId, now);
+                break;
+            }
+            ++pickedCount;
+            Metrics.goldPicked.fetch_add(1, std::memory_order_relaxed);
+        }
         const auto scan = Metrics.goldScans.fetch_add(1, std::memory_order_relaxed) + 1;
-        if (Context && (scan <= 8 || scan % 100 == 0 || picked)) {
+        if (Context && (scan <= 8 || scan % 100 == 0 || pickedCount)) {
             char message[256]{};
-            std::snprintf(message, sizeof(message), "GoldPickit: gold scan=%llu; rooms=%u; seen=%u; near=%u; blocked=%u; selected=%s; picked=%s.",
-                static_cast<unsigned long long>(scan), count, goldSeen, withinRange, blocked, best ? "true" : "false", picked ? "true" : "false");
+            std::snprintf(message, sizeof(message), "GoldPickit: gold scan=%llu; rooms=%u; seen=%u; near=%u; blocked=%u; candidates=%llu; picked=%u.",
+                static_cast<unsigned long long>(scan), count, goldSeen, withinRange, blocked,
+                static_cast<unsigned long long>(candidateCount), pickedCount);
             Context->LogInfo(message);
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) {

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.28)
-project(GoldPickit VERSION 1.0.6 LANGUAGES CXX RC)
+project(GoldPickit VERSION 1.0.7 LANGUAGES CXX RC)
 set(D2RL_SDK_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/PluginSDK" CACHE PATH "D2RLoader Plugin SDK")
 add_subdirectory("${D2RL_SDK_DIR}" sdk)
 add_library(gold_pickit SHARED src/plugin.cpp src/plugin.rc)
