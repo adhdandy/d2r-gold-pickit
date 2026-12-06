@@ -9,7 +9,7 @@ file. The plugin has one job: collect gold near the player.
 ## What it does
 
 - Scans for ground gold every 100 ms while a game is active.
-- Picks the nearest reachable gold pile within 4 native distance units.
+- Picks every reachable gold pile within 4 native distance units, nearest first.
 - Uses native pickup, so stacking, carry cap, collision and placement rules stay
   unchanged.
 - Ignores the game's `/nopickup` command and Auto Pickup Gold setting.
@@ -71,7 +71,7 @@ build/Release/d2rl-auto-pickup-gold.dll
 The plugin asks D2RLoader for the thread and lifecycle services. After
 `LocalPlayerReady`, a small worker queues a game-thread scan every 100 ms. The
 scan reads the local game pointer, resolves the local player, walks the
-neighboring rooms, finds the nearest `gld` item, and calls the game's native
+neighboring rooms, collects nearby `gld` items nearest first, and calls the game's native
 pickup entry.
 
 This avoids patching the packet/action table, which changed in D2RLoader 1.4.
